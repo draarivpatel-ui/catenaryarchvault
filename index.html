@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#5d4630">
+  <meta name="description" content="Offline funicular masonry and catenary arch studio">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png">
+  <link rel="apple-touch-icon" href="./assets/icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+  <title>CatenaryArchVault Funicular Masonry Studio</title>
+</head>
+<body>
+  <header class="app-header no-print">
+    <div>
+      <p class="eyebrow">InnovArt 2027 - Jan 2, 2027</p>
+      <h1>CatenaryArchVault</h1>
+      <p class="subtitle">Hooke-Gaudi inverted chains, voussoir rings, and Heyman middle-third audits</p>
+    </div>
+    <div class="header-actions">
+      <button type="button" id="themeToggle" class="ghost-button">Dark theme</button>
+      <button type="button" id="printButton" class="ghost-button">Print brief</button>
+    </div>
+  </header>
+
+  <noscript>
+    <div class="noscript-panel">CatenaryArchVault is an offline computation studio and requires JavaScript for its deterministic masonry engine.</div>
+  </noscript>
+
+  <div class="app-shell">
+    <aside class="control-panel no-print" aria-label="Arch controls">
+      <section class="panel-card">
+        <label class="field-label" for="presetSelect">Curated preset</label>
+        <div class="inline-controls">
+          <select id="presetSelect"></select>
+          <button type="button" id="loadPresetButton">Load</button>
+        </div>
+      </section>
+
+      <form id="inputForm" autocomplete="off" novalidate>
+        <details open>
+          <summary>Arch form</summary>
+          <div class="grid-two">
+            <label>Span L m
+              <input name="span" type="number" min="1" max="200" step="any" required>
+            </label>
+            <label>Rise H m
+              <input name="rise" type="number" min="0.3" max="200" step="any" required>
+            </label>
+            <label>Profile
+              <select name="profile">
+                <option value="catenary">catenary</option>
+                <option value="parabolic">parabolic</option>
+                <option value="semicircular">semicircular Roman</option>
+                <option value="pointedGothic">pointed Gothic</option>
+              </select>
+            </label>
+            <label>Crown/base taper
+              <input name="taperRatio" type="number" min="0.1" max="1" step="any" required>
+            </label>
+            <label>Voussoirs odd
+              <input name="voussoirCount" type="number" min="7" max="41" step="2" required>
+            </label>
+            <label>Scenario
+              <input name="scenarioName" type="text" maxlength="100" required>
+            </label>
+          </div>
+        </details>
+
+        <details open>
+          <summary>Masonry ring</summary>
+          <div class="grid-two">
+            <label>Radial thickness m
+              <input name="thickness" type="number" min="0.02" max="5" step="any" required>
+            </label>
+            <label>Depth b m
+              <input name="depth" type="number" min="0.05" max="8" step="any" required>
+            </label>
+            <label>Stone
+              <select name="stoneType">
+                <option value="limestone">limestone 2400</option>
+                <option value="granite">granite 2650</option>
+                <option value="brick">brick 1850</option>
+                <option value="travertine">travertine 2200</option>
+              </select>
+            </label>
+            <label>Density kg/m3
+              <input name="densityKgM3" type="number" min="1200" max="3200" step="any" required>
+            </label>
+          </div>
+        </details>
+
+        <details open>
+          <summary>Live load and mirror</summary>
+          <div class="grid-two">
+            <label>Live load kN
+              <input name="liveLoadKn" type="number" min="0" max="5000" step="any" required>
+            </label>
+            <label>Load x m
+              <input name="loadX" type="number" step="any" required>
+            </label>
+          </div>
+          <label class="check-row">
+            <input name="mirrorMode" type="checkbox">
+            Show Hooke-Gaudi inverted hanging-chain mirror
+          </label>
+        </details>
+
+        <div id="validationMessages" class="validation-box" role="alert" aria-live="polite"></div>
+        <div class="button-row">
+          <button type="submit" class="primary-button">Analyze</button>
+          <button type="button" id="resetButton">Reset preset</button>
+        </div>
+      </form>
+
+      <section class="panel-card io-card">
+        <h2>Exports and workspace</h2>
+        <div class="button-grid">
+          <button type="button" id="exportSvgButton">SVG blueprint</button>
+          <button type="button" id="exportCsvButton">CSV schedule</button>
+          <button type="button" id="exportBriefButton">Markdown brief</button>
+          <button type="button" id="exportJsonButton">JSON workspace</button>
+          <button type="button" id="importJsonButton">Import JSON</button>
+        </div>
+        <input type="file" id="importFileInput" accept="application/json,.json" hidden>
+      </section>
+    </aside>
+
+    <main class="results-area">
+      <section class="metric-strip" aria-label="Key masonry results">
+        <article class="metric-card">
+          <span>Status</span>
+          <strong id="metricStatus">-</strong>
+        </article>
+        <article class="metric-card">
+          <span>Geometric safety</span>
+          <strong id="metricGsf">-</strong>
+        </article>
+        <article class="metric-card">
+          <span>Horizontal thrust</span>
+          <strong id="metricThrust">-</strong>
+        </article>
+        <article class="metric-card">
+          <span>Minimum t/R</span>
+          <strong id="metricTRatio">-</strong>
+        </article>
+        <article class="metric-card">
+          <span>Max eccentricity</span>
+          <strong id="metricEccentricity">-</strong>
+        </article>
+        <article class="metric-card">
+          <span>Reactions L/R</span>
+          <strong id="metricReactions">-</strong>
+        </article>
+      </section>
+
+      <section class="chart-card">
+        <div class="chart-heading">
+          <div>
+            <h2>Masonry ring, kernel, thrust line, and hanging-chain mirror</h2>
+            <p>Drag across the arch to scrub the live-load position. Green curves bound the middle-third kernel.</p>
+          </div>
+          <output id="archReadout" class="readout-pill">-</output>
+        </div>
+        <canvas id="archCanvas" class="chart-canvas tall" aria-label="Interactive arch canvas"></canvas>
+        <div class="scrub-row no-print">
+          <span>load x</span>
+          <input type="range" id="loadScrubber" min="-1" max="1" step="0.001" value="0">
+          <output id="loadReadout">0.000 m</output>
+        </div>
+      </section>
+
+      <section class="chart-card">
+        <div class="chart-heading">
+          <div>
+            <h2>Profile comparison overlay</h2>
+            <p>Normalized absolute eccentricity |e|/(t/2) for catenary, parabolic, semicircular, and pointed Gothic forms.</p>
+          </div>
+          <output id="profileReadout" class="readout-pill">-</output>
+        </div>
+        <canvas id="profileCanvas" class="chart-canvas medium" aria-label="Profile comparison chart"></canvas>
+      </section>
+
+      <section class="chart-card">
+        <div class="chart-heading">
+          <div>
+            <h2>Thickness ratio and geometric safety sweep</h2>
+            <p>GSF and horizontal thrust versus rise-to-span ratio H/L for the selected masonry design.</p>
+          </div>
+          <output id="safetyReadout" class="readout-pill">-</output>
+        </div>
+        <canvas id="safetyCanvas" class="chart-canvas medium" aria-label="Safety sweep chart"></canvas>
+      </section>
+
+      <section class="chart-card comparison-card">
+        <div class="chart-heading">
+          <div>
+            <h2>Form-finding comparison</h2>
+            <p>Identical span, rise, thickness, material, and loading across all four arch families.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="comparisonTable">
+            <thead>
+              <tr>
+                <th>Profile</th>
+                <th>Status</th>
+                <th>GSF</th>
+                <th>tmin/R</th>
+                <th>max |e| m</th>
+                <th>H thrust kN</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="app-footer">
+    <p>Offline-first deterministic masonry model. Zero dependencies. Compression-only funicular audit.</p>
+  </footer>
+
+  <script src="./src/catenaryarchvault_engine.js"></script>
+  <script src="./src/app.js"></script>
+</body>
+</html>
