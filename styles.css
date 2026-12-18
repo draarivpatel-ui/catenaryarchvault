@@ -1,0 +1,490 @@
+:root {
+  color-scheme: light;
+  --bg: #f3efe6;
+  --panel: #fffaf0;
+  --panel-strong: #fff4d8;
+  --text: #25231f;
+  --muted: #666052;
+  --line: #d4c9b3;
+  --accent: #8a5524;
+  --accent-strong: #633914;
+  --accent-soft: #edd8b7;
+  --green: #24754c;
+  --red: #ad3333;
+  --blue: #2f5f88;
+  --shadow: 0 16px 42px rgba(66, 49, 25, 0.14);
+  --canvas-bg: #fbf8ef;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #171816;
+  --panel: #23241f;
+  --panel-strong: #2d2b23;
+  --text: #f1ecdf;
+  --muted: #b7af9d;
+  --line: #504a3c;
+  --accent: #d59d5b;
+  --accent-strong: #f0be7a;
+  --accent-soft: #3f3222;
+  --green: #66c48f;
+  --red: #e06c6c;
+  --blue: #78a9d2;
+  --shadow: 0 16px 42px rgba(0, 0, 0, 0.34);
+  --canvas-bg: #1e211f;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 12% 0%, rgba(169, 112, 49, 0.13), transparent 32rem),
+    linear-gradient(135deg, var(--bg), var(--panel-strong));
+  color: var(--text);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  line-height: 1.45;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+button {
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: var(--panel);
+  color: var(--text);
+  padding: 0.62rem 0.85rem;
+  cursor: pointer;
+  transition: transform 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+
+button:hover,
+button:focus-visible {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.primary-button {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff8ec;
+  font-weight: 750;
+}
+
+html[data-theme="dark"] .primary-button {
+  color: #17130d;
+}
+
+.ghost-button {
+  background: transparent;
+}
+
+.app-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 1.4rem clamp(1rem, 3vw, 2.5rem) 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.eyebrow {
+  margin: 0 0 0.2rem;
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(2rem, 4vw, 3.7rem);
+  letter-spacing: -0.05em;
+  line-height: 0.95;
+}
+
+.subtitle {
+  margin: 0.55rem 0 0;
+  color: var(--muted);
+  max-width: 54rem;
+}
+
+.header-actions,
+.inline-controls,
+.button-row {
+  display: flex;
+  gap: 0.55rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.app-shell {
+  display: grid;
+  grid-template-columns: minmax(18rem, 24rem) minmax(0, 1fr);
+  gap: 1.1rem;
+  padding: 1.1rem clamp(0.8rem, 2vw, 2rem) 2rem;
+}
+
+.control-panel {
+  align-self: start;
+  position: sticky;
+  top: 0.8rem;
+  display: grid;
+  gap: 0.9rem;
+  max-height: calc(100vh - 1.6rem);
+  overflow: auto;
+  padding-right: 0.2rem;
+}
+
+.panel-card,
+form,
+.chart-card,
+.metric-card {
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  box-shadow: var(--shadow);
+}
+
+.panel-card,
+form {
+  padding: 1rem;
+}
+
+form details {
+  border-bottom: 1px solid var(--line);
+  padding: 0.55rem 0 0.8rem;
+}
+
+form details:last-of-type {
+  border-bottom: 0;
+}
+
+summary {
+  cursor: pointer;
+  color: var(--accent-strong);
+  font-weight: 800;
+  margin-bottom: 0.7rem;
+}
+
+.grid-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+label,
+.field-label {
+  display: grid;
+  gap: 0.28rem;
+  color: var(--muted);
+  font-size: 0.79rem;
+  font-weight: 700;
+}
+
+input,
+select {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: var(--canvas-bg);
+  color: var(--text);
+  padding: 0.56rem 0.62rem;
+}
+
+input:focus,
+select:focus {
+  outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-color: var(--accent);
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.check-row input {
+  width: auto;
+}
+
+.validation-box {
+  min-height: 1.4rem;
+  color: var(--red);
+  font-size: 0.83rem;
+  margin: 0.6rem 0;
+}
+
+.validation-box.ok {
+  color: var(--green);
+}
+
+.button-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.io-card h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+}
+
+.results-area {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.metric-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.metric-card {
+  padding: 0.85rem;
+  min-width: 0;
+}
+
+.metric-card span {
+  display: block;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.metric-card strong {
+  display: block;
+  margin-top: 0.3rem;
+  font-size: clamp(1rem, 1.5vw, 1.45rem);
+  overflow-wrap: anywhere;
+}
+
+.chart-card {
+  overflow: hidden;
+}
+
+.chart-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 1rem 1rem 0.4rem;
+}
+
+.chart-heading h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.chart-heading p {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.readout-pill {
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  padding: 0.35rem 0.65rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.chart-canvas {
+  display: block;
+  width: calc(100% - 1.4rem);
+  margin: 0.45rem 0.7rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  background: var(--canvas-bg);
+  touch-action: none;
+}
+
+.chart-canvas.tall {
+  height: 31rem;
+}
+
+.chart-canvas.medium {
+  height: 23rem;
+}
+
+.scrub-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0 1rem 1rem;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+}
+
+input[type="range"] {
+  accent-color: var(--accent);
+  padding: 0;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  padding: 0.6rem 1rem 1rem;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+
+th,
+td {
+  border-bottom: 1px solid var(--line);
+  padding: 0.55rem 0.5rem;
+  text-align: right;
+  white-space: nowrap;
+}
+
+th:first-child,
+td:first-child,
+th:nth-child(2),
+td:nth-child(2) {
+  text-align: left;
+}
+
+th {
+  color: var(--muted);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.status-ok {
+  color: var(--green);
+  font-weight: 800;
+}
+
+.status-cracked {
+  color: var(--accent-strong);
+  font-weight: 800;
+}
+
+.status-collapse {
+  color: var(--red);
+  font-weight: 800;
+}
+
+.app-footer {
+  padding: 1rem clamp(1rem, 3vw, 2.5rem) 2rem;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+  font-size: 0.84rem;
+}
+
+.noscript-panel {
+  margin: 1rem;
+  border: 1px solid var(--red);
+  border-radius: 0.8rem;
+  padding: 1rem;
+  background: var(--panel);
+}
+
+@media (max-width: 1180px) {
+  .metric-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .app-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .control-panel {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .chart-canvas.tall {
+    height: 24rem;
+  }
+
+  .chart-canvas.medium {
+    height: 19rem;
+  }
+}
+
+@media (max-width: 620px) {
+  .app-header,
+  .chart-heading {
+    display: block;
+  }
+
+  .header-actions {
+    margin-top: 0.8rem;
+  }
+
+  .grid-two,
+  .metric-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .button-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .chart-canvas.tall,
+  .chart-canvas.medium {
+    height: 18rem;
+  }
+}
+
+@media print {
+  body {
+    background: white;
+    color: black;
+  }
+
+  .no-print,
+  .control-panel,
+  .app-header,
+  .scrub-row {
+    display: none !important;
+  }
+
+  .app-shell {
+    display: block;
+    padding: 0;
+  }
+
+  .metric-strip {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .chart-card,
+  .metric-card {
+    box-shadow: none;
+    break-inside: avoid;
+  }
+
+  .chart-canvas.tall,
+  .chart-canvas.medium {
+    height: 17rem;
+  }
+}
