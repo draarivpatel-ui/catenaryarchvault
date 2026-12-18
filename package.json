@@ -1,0 +1,17 @@
+{
+  "name": "catenaryarchvault",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zero dependency offline funicular masonry and catenary arch studio for InnovArt 2027.",
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test tests/catenaryarchvault.test.mjs",
+    "check": "node scripts/check.js",
+    "icons": "node scripts/generate-icons.js"
+  },
+  "dependencies": {},
+  "devDependencies": {},
+  "engines": {
+    "node": ">=20"
+  }
+}
