@@ -47,18 +47,19 @@
   const CONSTANTS = Object.freeze({
     gravity: 9.80665,
     // Published reference values for the full semicircular masonry arch under self
-    // weight, printed in the brief as references only. The Couplet-Heyman limit
-    // analysis value is t/R = 0.1074. Milankovitch's closed-form polar solution gives
-    // t/R = 0.10748 with rupture near 54.48 deg, as quoted by Makris and Alexakis
-    // (2013), Archive of Applied Mechanics, "The effect of stereotomy on the shape of
-    // the thrust-line and the minimum thickness of semicircular masonry arches", and by
-    // Forgacs, Sarhosis and Bagi, "Minimum thickness of semi-circular skewed masonry
-    // arches" (White Rose eprints 144597), which gives t_min = 0.107478 R. The engine
-    // computes the semicircular minimum thickness from its own polar minimax fit and
-    // never scales results to these constants.
-    heymanSemicircularTOverR: 0.1074,
-    heymanSemicircularRuptureDeg: 54.484,
-    heymanSemicircularHorizontalThrustRatio: 0.621113,
+    // weight with no live load, printed in the brief as references only. Couplet
+    // (1730) gives t/R = 0.101 with rupture near 45 deg, Heyman gives t/R = 0.105965
+    // with rupture near 58.82 deg, and Milankovitch (1907) gives t/R = 0.107478 with
+    // rupture near 54.48 deg, as quoted by Forgacs, Sarhosis and Bagi, "Minimum
+    // thickness of semi-circular skewed masonry arches" (White Rose eprints 144597).
+    // This engine spreads the weight along the arch centreline, for which Cocchetti
+    // and Rizzi (2020) give t/R = 0.107426. The polar minimax fit computes the
+    // semicircular minimum thickness itself and never scales results to these
+    // constants.
+    milankovitchSemicircularTOverR: 0.107478,
+    milankovitchSemicircularRuptureDeg: 54.48,
+    // Unused. Kept for export compatibility; its source was not verified in this change.
+    semicircularHorizontalThrustRatio: 0.621113,
     newtonTolerance: 1e-12,
     middleThirdFraction: 1 / 6,
     halfThicknessFraction: 1 / 2,
@@ -161,7 +162,7 @@
         loadX: 0,
         taperRatio: 1,
         profile: "semicircular",
-        note: "t/R is 0.095, below the Couplet-Heyman semicircular collapse threshold."
+        note: "t/R is 0.095, below the lowest published semicircular minimum thickness (Couplet 0.101)."
       }),
       Object.freeze({
         key: "asymmetric-point-load-shift",
@@ -1769,7 +1770,7 @@
     lines.push("- Geometric safety factor: " + formatNumber(analysis.audit.geometricSafetyFactor, 5) + ".");
     lines.push("- Thrust-line method: " + analysis.thrust.method + ".");
     if (analysis.profileType === "semicircular") {
-      lines.push("- Reference Couplet-Heyman semicircular limit: t/R = " + formatNumber(CONSTANTS.heymanSemicircularTOverR, 5) + ", rupture near " + formatNumber(CONSTANTS.heymanSemicircularRuptureDeg, 3) + " deg.");
+      lines.push("- Reference Milankovitch semicircular solution: t/R = " + formatNumber(CONSTANTS.milankovitchSemicircularTOverR, 6) + ", rupture near " + formatNumber(CONSTANTS.milankovitchSemicircularRuptureDeg, 2) + " deg.");
     }
     lines.push("");
     lines.push("## Reactions and thrust");

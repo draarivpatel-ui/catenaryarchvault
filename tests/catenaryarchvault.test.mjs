@@ -112,7 +112,7 @@ test("dual export surface, validation, aliases, and curated presets", () => {
   equal(typeof sandbox.CatenaryArchVaultEngine.analyzeArch, "function", "browser analyzer present");
 
   equal(Engine.CONSTANTS.gravity, 9.80665, "standard gravity exact");
-  closeTo(Engine.CONSTANTS.heymanSemicircularTOverR, 0.1074, 1e-12, "Heyman constant exact");
+  closeTo(Engine.CONSTANTS.milankovitchSemicircularTOverR, 0.107478, 1e-12, "Milankovitch reference constant exact");
   equal(Engine.STONE_DENSITIES.limestone, 2400, "limestone density");
   equal(Engine.STONE_DENSITIES.granite, 2650, "granite density");
   equal(Engine.STONE_DENSITIES.brick, 1850, "brick density");
@@ -254,7 +254,7 @@ test("unloaded catenary has exact zero eccentricity and exact vertical equilibri
   }
 });
 
-test("Couplet-Heyman semicircular collapse threshold and catenary superiority", () => {
+test("semicircular collapse threshold and catenary superiority", () => {
   const roman = cachedArch("roman-semicircular-middle-third");
   const semi = roman.profiles.semicircular;
   closeTo(semi.audit.minimumThicknessOverR, 0.10748, 1e-3, "computed semicircular t/R matches the published Milankovitch value");
@@ -290,20 +290,29 @@ test("Couplet-Heyman semicircular collapse threshold and catenary superiority", 
 });
 
 test("semicircular minimum thickness is computed by the polar fit, not calibrated to a constant", () => {
-  // Published references read for this check: Milankovitch's closed-form solution gives
-  // t/R = 0.10748 for the semicircular monolith (Makris and Alexakis 2013, Archive of
-  // Applied Mechanics, "The effect of stereotomy on the shape of the thrust-line and the
-  // minimum thickness of semicircular masonry arches"; Forgacs, Sarhosis and Bagi,
-  // "Minimum thickness of semi-circular skewed masonry arches", White Rose eprints
-  // 144597, quote t_min = 0.107478 R with rupture near 54.48 deg). The Couplet-Heyman
-  // limit-analysis value is t/R = 0.1074. The engine must compute its own value from
-  // the polar fit instead of scaling results to a hardcoded constant.
+  // Published references for this check: Milankovitch's closed-form solution with the
+  // true weight distribution gives t/R = 0.107478 with rupture near 54.48 deg, as
+  // quoted by Forgacs, Sarhosis and Bagi, "Minimum thickness of semi-circular skewed
+  // masonry arches" (White Rose eprints 144597). This engine spreads the weight along
+  // the arch centreline, for which Cocchetti and Rizzi (2020) give t/R = 0.107426.
+  // The engine must compute its own value from the polar fit instead of scaling
+  // results to a hardcoded constant.
   const input = Engine.normalizeInputs({ span: 12, rise: 6, voussoirCount: 17, thickness: 0.72, depth: 0.8, liveLoadKn: 0 });
   const roman = Engine.analyzeProfile("semicircular", input);
   equal(roman.thrust.polar.calibration, undefined, "polar fit reports no calibration scaling");
-  notEqual(roman.audit.minimumThicknessOverR, Engine.CONSTANTS.heymanSemicircularTOverR, "computed t/R is not copied from the reference constant");
+  notEqual(roman.audit.minimumThicknessOverR, Engine.CONSTANTS.milankovitchSemicircularTOverR, "computed t/R is not copied from the reference constant");
   closeTo(roman.audit.minimumThicknessOverR, 0.10748, 1e-3, "computed t/R within 1e-3 of the published Milankovitch value 0.10748");
   closeTo(roman.audit.minimumThicknessM, 2 * roman.thrust.maxAbsEccentricityM, 1e-12, "minimum thickness derives from the computed eccentricity");
+});
+
+test("brief prints the Milankovitch reference and no Couplet-Heyman label", () => {
+  const input = Engine.normalizeInputs({ span: 12, rise: 6, voussoirCount: 17, thickness: 0.72, depth: 0.8, liveLoadKn: 0 });
+  const analysis = Engine.analyzeProfile("semicircular", input);
+  const markdown = Engine.createMarkdownBrief(analysis);
+  ok(markdown.includes("Reference Milankovitch semicircular solution"), "brief names the Milankovitch reference");
+  ok(markdown.includes("0.107478"), "brief prints the Milankovitch t/R value");
+  ok(markdown.includes("54.48"), "brief prints the Milankovitch rupture angle");
+  ok(!markdown.includes("Couplet-Heyman"), "brief carries no Couplet-Heyman label");
 });
 
 test("asymmetric live load shifts funicular polygon while preserving vertical statics", () => {
