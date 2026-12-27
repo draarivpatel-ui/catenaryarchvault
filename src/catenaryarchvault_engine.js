@@ -58,7 +58,7 @@
     // constants.
     milankovitchSemicircularTOverR: 0.107478,
     milankovitchSemicircularRuptureDeg: 54.48,
-    // Unused. Kept for export compatibility; its source was not verified in this change.
+    // Not used by the engine. Its source was not checked.
     semicircularHorizontalThrustRatio: 0.621113,
     newtonTolerance: 1e-12,
     middleThirdFraction: 1 / 6,
@@ -162,7 +162,7 @@
         loadX: 0,
         taperRatio: 1,
         profile: "semicircular",
-        note: "t/R is 0.095, below the lowest published semicircular minimum thickness (Couplet 0.101)."
+        note: "t/R is 0.095, below the semicircular minimum thickness of Couplet (0.101), Heyman (0.106) and Milankovitch (0.107)."
       }),
       Object.freeze({
         key: "asymmetric-point-load-shift",
