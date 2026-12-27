@@ -257,9 +257,9 @@ test("unloaded catenary has exact zero eccentricity and exact vertical equilibri
 test("Couplet-Heyman semicircular collapse threshold and catenary superiority", () => {
   const roman = cachedArch("roman-semicircular-middle-third");
   const semi = roman.profiles.semicircular;
-  closeTo(semi.audit.minimumThicknessOverR, 0.1074, 1e-8, "semicircular tmin/R matches Couplet-Heyman");
-  closeTo(semi.audit.minimumThicknessM, 0.1074 * 6, 1e-8, "semicircular minimum thickness meters");
-  closeTo(semi.audit.geometricSafetyFactor, 0.72 / (0.1074 * 6), 1e-9, "GSF exact ratio");
+  closeTo(semi.audit.minimumThicknessOverR, 0.10748, 1e-3, "computed semicircular t/R matches the published Milankovitch value");
+  closeTo(semi.audit.minimumThicknessM, 0.10748 * 6, 6e-3, "semicircular minimum thickness meters against the published value");
+  closeTo(semi.audit.geometricSafetyFactor, 1.1170946079148996, 1e-6, "GSF from the computed minimum thickness");
   ok(semi.thrust.polar.ruptureAngleDeg > 50 && semi.thrust.polar.ruptureAngleDeg < 61, "rupture angle in classical haunch range");
   equal(semi.audit.overallStatus, "CRACKED_STABLE", "roman reference is cracked but stable");
 
@@ -287,6 +287,23 @@ test("Couplet-Heyman semicircular collapse threshold and catenary superiority", 
     ok(rom.audit.minimumThicknessOverR > 0.1, "semicircular minimum ratio near classic bound " + span);
     closeTo(cat.thrust.maxAbsEccentricityM, 0, 0, "catenary exact zero comparison case " + span);
   }
+});
+
+test("semicircular minimum thickness is computed by the polar fit, not calibrated to a constant", () => {
+  // Published references read for this check: Milankovitch's closed-form solution gives
+  // t/R = 0.10748 for the semicircular monolith (Makris and Alexakis 2013, Archive of
+  // Applied Mechanics, "The effect of stereotomy on the shape of the thrust-line and the
+  // minimum thickness of semicircular masonry arches"; Forgacs, Sarhosis and Bagi,
+  // "Minimum thickness of semi-circular skewed masonry arches", White Rose eprints
+  // 144597, quote t_min = 0.107478 R with rupture near 54.48 deg). The Couplet-Heyman
+  // limit-analysis value is t/R = 0.1074. The engine must compute its own value from
+  // the polar fit instead of scaling results to a hardcoded constant.
+  const input = Engine.normalizeInputs({ span: 12, rise: 6, voussoirCount: 17, thickness: 0.72, depth: 0.8, liveLoadKn: 0 });
+  const roman = Engine.analyzeProfile("semicircular", input);
+  equal(roman.thrust.polar.calibration, undefined, "polar fit reports no calibration scaling");
+  notEqual(roman.audit.minimumThicknessOverR, Engine.CONSTANTS.heymanSemicircularTOverR, "computed t/R is not copied from the reference constant");
+  closeTo(roman.audit.minimumThicknessOverR, 0.10748, 1e-3, "computed t/R within 1e-3 of the published Milankovitch value 0.10748");
+  closeTo(roman.audit.minimumThicknessM, 2 * roman.thrust.maxAbsEccentricityM, 1e-12, "minimum thickness derives from the computed eccentricity");
 });
 
 test("asymmetric live load shifts funicular polygon while preserving vertical statics", () => {

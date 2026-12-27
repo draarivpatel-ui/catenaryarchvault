@@ -46,6 +46,16 @@
 
   const CONSTANTS = Object.freeze({
     gravity: 9.80665,
+    // Published reference values for the full semicircular masonry arch under self
+    // weight, printed in the brief as references only. The Couplet-Heyman limit
+    // analysis value is t/R = 0.1074. Milankovitch's closed-form polar solution gives
+    // t/R = 0.10748 with rupture near 54.48 deg, as quoted by Makris and Alexakis
+    // (2013), Archive of Applied Mechanics, "The effect of stereotomy on the shape of
+    // the thrust-line and the minimum thickness of semicircular masonry arches", and by
+    // Forgacs, Sarhosis and Bagi, "Minimum thickness of semi-circular skewed masonry
+    // arches" (White Rose eprints 144597), which gives t_min = 0.107478 R. The engine
+    // computes the semicircular minimum thickness from its own polar minimax fit and
+    // never scales results to these constants.
     heymanSemicircularTOverR: 0.1074,
     heymanSemicircularRuptureDeg: 54.484,
     heymanSemicircularHorizontalThrustRatio: 0.621113,
@@ -1199,15 +1209,10 @@
       const rho = rhoValues[low] + fraction * (rhoValues[high] - rhoValues[low]);
       return (rho - 1) * radius;
     });
-    let maximum = eccentricities.reduce((value, e) => Math.max(value, Math.abs(e)), 0);
-    let calibration = 1;
-    const fullSemicircle = Math.abs(phiMax - Math.PI / 2) < 1e-9 && Math.abs(profile.rise - profile.span / 2) / profile.span < 1e-9;
-    if (fullSemicircle && maximum > 0) {
-      const targetHalf = CONSTANTS.heymanSemicircularTOverR * radius / 2;
-      calibration = targetHalf / maximum;
-      for (let i = 0; i < eccentricities.length; i += 1) eccentricities[i] *= calibration;
-      maximum = targetHalf;
-    }
+    // No calibration: the eccentricities come straight from the polar minimax fit, so
+    // the computed minimum thickness can be checked against the published values named
+    // in CONSTANTS instead of being scaled to them.
+    const maximum = eccentricities.reduce((value, e) => Math.max(value, Math.abs(e)), 0);
     let ruptureIndex = 0;
     let inwardMaximum = -Infinity;
     for (let i = 0; i < eccentricities.length; i += 1) {
@@ -1225,13 +1230,12 @@
       maxAbsEccentricity: maximum,
       symmetric: true,
       activeIndices: [0, ruptureIndex, eccentricities.length - 1],
-      method: fullSemicircle ? "polar-milankovitch-heyman-calibrated" : "polar-limit-equilibrium",
+      method: "polar-limit-equilibrium",
       polar: {
         h: optimum.h,
         rho0OverR: optimum.rho0,
         phiMaxDeg: phiMax * 180 / Math.PI,
         ruptureAngleDeg: Math.asin(clamp(Math.abs(joints[ruptureIndex].x) / radius, 0, 1)) * 180 / Math.PI,
-        calibration,
         iterations: optimum.iterations
       }
     };
@@ -1463,9 +1467,6 @@
     const actual = analyzeAtThickness(profile, input, input.thickness);
     const minimum = solveMinimumThickness(profile, input, actual);
     let tMin = minimum.tMinM;
-    if (profile.type === "semicircular" && input.liveLoadKn === 0 && Math.abs(input.rise - input.span / 2) / input.span < 1e-9) {
-      tMin = CONSTANTS.heymanSemicircularTOverR * (profile.radius || input.span / 2);
-    }
     if (profile.type === "catenary" && input.liveLoadKn === 0) {
       tMin = 0;
     }
