@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "catenaryarchvault-v1";
+const CACHE_NAME = "catenaryarchvault-v2";
 const CORE_ASSETS = [
   "./",
   "./index.html",

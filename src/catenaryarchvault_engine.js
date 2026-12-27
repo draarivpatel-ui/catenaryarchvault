@@ -46,9 +46,20 @@
 
   const CONSTANTS = Object.freeze({
     gravity: 9.80665,
-    heymanSemicircularTOverR: 0.1074,
-    heymanSemicircularRuptureDeg: 54.484,
-    heymanSemicircularHorizontalThrustRatio: 0.621113,
+    // Published reference values for the full semicircular masonry arch under self
+    // weight with no live load, printed in the brief as references only. Couplet
+    // (1730) gives t/R = 0.101 with rupture near 45 deg, Heyman gives t/R = 0.105965
+    // with rupture near 58.82 deg, and Milankovitch (1907) gives t/R = 0.107478 with
+    // rupture near 54.48 deg, as quoted by Forgacs, Sarhosis and Bagi, "Minimum
+    // thickness of semi-circular skewed masonry arches" (White Rose eprints 144597).
+    // This engine spreads the weight along the arch centreline, for which Cocchetti
+    // and Rizzi (2020) give t/R = 0.107426. The polar minimax fit computes the
+    // semicircular minimum thickness itself and never scales results to these
+    // constants.
+    milankovitchSemicircularTOverR: 0.107478,
+    milankovitchSemicircularRuptureDeg: 54.48,
+    // Not used by the engine. Its source was not checked.
+    semicircularHorizontalThrustRatio: 0.621113,
     newtonTolerance: 1e-12,
     middleThirdFraction: 1 / 6,
     halfThicknessFraction: 1 / 2,
@@ -151,7 +162,7 @@
         loadX: 0,
         taperRatio: 1,
         profile: "semicircular",
-        note: "t/R is 0.095, below the Couplet-Heyman semicircular collapse threshold."
+        note: "t/R is 0.095, below the semicircular minimum thickness of Couplet (0.101), Heyman (0.106) and Milankovitch (0.107)."
       }),
       Object.freeze({
         key: "asymmetric-point-load-shift",
@@ -1199,15 +1210,10 @@
       const rho = rhoValues[low] + fraction * (rhoValues[high] - rhoValues[low]);
       return (rho - 1) * radius;
     });
-    let maximum = eccentricities.reduce((value, e) => Math.max(value, Math.abs(e)), 0);
-    let calibration = 1;
-    const fullSemicircle = Math.abs(phiMax - Math.PI / 2) < 1e-9 && Math.abs(profile.rise - profile.span / 2) / profile.span < 1e-9;
-    if (fullSemicircle && maximum > 0) {
-      const targetHalf = CONSTANTS.heymanSemicircularTOverR * radius / 2;
-      calibration = targetHalf / maximum;
-      for (let i = 0; i < eccentricities.length; i += 1) eccentricities[i] *= calibration;
-      maximum = targetHalf;
-    }
+    // No calibration: the eccentricities come straight from the polar minimax fit, so
+    // the computed minimum thickness can be checked against the published values named
+    // in CONSTANTS instead of being scaled to them.
+    const maximum = eccentricities.reduce((value, e) => Math.max(value, Math.abs(e)), 0);
     let ruptureIndex = 0;
     let inwardMaximum = -Infinity;
     for (let i = 0; i < eccentricities.length; i += 1) {
@@ -1225,13 +1231,12 @@
       maxAbsEccentricity: maximum,
       symmetric: true,
       activeIndices: [0, ruptureIndex, eccentricities.length - 1],
-      method: fullSemicircle ? "polar-milankovitch-heyman-calibrated" : "polar-limit-equilibrium",
+      method: "polar-limit-equilibrium",
       polar: {
         h: optimum.h,
         rho0OverR: optimum.rho0,
         phiMaxDeg: phiMax * 180 / Math.PI,
         ruptureAngleDeg: Math.asin(clamp(Math.abs(joints[ruptureIndex].x) / radius, 0, 1)) * 180 / Math.PI,
-        calibration,
         iterations: optimum.iterations
       }
     };
@@ -1463,9 +1468,6 @@
     const actual = analyzeAtThickness(profile, input, input.thickness);
     const minimum = solveMinimumThickness(profile, input, actual);
     let tMin = minimum.tMinM;
-    if (profile.type === "semicircular" && input.liveLoadKn === 0 && Math.abs(input.rise - input.span / 2) / input.span < 1e-9) {
-      tMin = CONSTANTS.heymanSemicircularTOverR * (profile.radius || input.span / 2);
-    }
     if (profile.type === "catenary" && input.liveLoadKn === 0) {
       tMin = 0;
     }
@@ -1768,7 +1770,7 @@
     lines.push("- Geometric safety factor: " + formatNumber(analysis.audit.geometricSafetyFactor, 5) + ".");
     lines.push("- Thrust-line method: " + analysis.thrust.method + ".");
     if (analysis.profileType === "semicircular") {
-      lines.push("- Reference Couplet-Heyman semicircular limit: t/R = " + formatNumber(CONSTANTS.heymanSemicircularTOverR, 5) + ", rupture near " + formatNumber(CONSTANTS.heymanSemicircularRuptureDeg, 3) + " deg.");
+      lines.push("- Reference Milankovitch semicircular solution: t/R = " + formatNumber(CONSTANTS.milankovitchSemicircularTOverR, 6) + ", rupture near " + formatNumber(CONSTANTS.milankovitchSemicircularRuptureDeg, 2) + " deg.");
     }
     lines.push("");
     lines.push("## Reactions and thrust");
