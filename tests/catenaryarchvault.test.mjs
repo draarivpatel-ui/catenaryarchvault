@@ -564,7 +564,7 @@ test("offline PWA files, generated icons, and byte hygiene are exact", () => {
   for (const asset of ["./index.html", "./styles.css", "./src/app.js", "./src/catenaryarchvault_engine.js", "./assets/icon-192.png"]) {
     ok(worker.includes('"' + asset + '"'), "service worker caches " + asset);
   }
-  ok(worker.includes('"catenaryarchvault-v2"'), "service worker cache name raised to v2");
+  ok(worker.includes('"catenaryarchvault-v3"'), "service worker cache name raised to v3");
   ok(!worker.includes('"/'), "service worker uses no root absolute path");
   const html = fs.readFileSync(path.join(projectRoot, "index.html"), "utf8");
   ok(html.includes("./src/app.js"), "html includes app");
