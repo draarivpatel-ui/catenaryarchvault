@@ -10,7 +10,7 @@ Open `index.html` in a browser. To try the service worker, run `python3 -m http.
 
 ## Tests
 
-Run `npm test` with Node.js for the 13 tests and `npm run check` for the file checks.
+Run `npm test` with Node.js for the 15 tests and `npm run check` for the file checks.
 
 ## What it does not do
 
@@ -18,6 +18,6 @@ It is not a structural engineering certification. It does not model mortar, rein
 
 ## How the maths works
 
-`src/catenaryarchvault_engine.js` solves `a * (cosh(L / (2a)) - 1) = H` for an unweighted catenary and uses numerical integration for a tapered one. It divides the curve into voussoirs, computes self weight and reactions, and fits a thrust line. Eccentricity is compared with the middle-third kernel. For the full semicircular case with no live load the minimum thickness comes from the polar minimax fit itself, which computes t/R of about 0.1074. The engine spreads the weight along the arch centreline, for which Cocchetti and Rizzi (2020) give t/R = 0.107426. Milankovitch's solution with the true weight distribution gives t/R = 0.107478 with rupture near 54.48 deg, as quoted by Forgacs, Sarhosis and Bagi (White Rose eprints 144597), and the brief prints that Milankovitch reference beside the computed result. Couplet (1730) gives 0.101 and Heyman gives 0.105965 for the same case.
+`src/catenaryarchvault_engine.js` solves `a * (cosh(L / (2a)) - 1) = H` for an unweighted catenary and uses numerical integration for a tapered one. It divides the curve into voussoirs, computes self weight and reactions, and fits a thrust line. Eccentricity is compared with the middle-third kernel. For a circular arch with no live load the minimum thickness comes from the solved five-hinge limit equilibrium, checked by an independent discrete minimax search at increasing angular divisions. The ring weight uses the true radial center of gravity of annular voussoirs. For a full semicircle this Milankovitch model gives t/R of about 0.107478 with rupture near 54.484 deg. Cocchetti, Colasante and Rizzi's centerline weight model gives 0.107426, Heyman's older tangent-force approximation gives 0.105965, and Couplet (1730) gives 0.101 for the same case. The brief prints the Milankovitch reference beside the computed result.
 
 AI coding tools helped build this project.

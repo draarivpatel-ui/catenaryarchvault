@@ -98,6 +98,9 @@ test("dual export surface, validation, aliases, and curated presets", () => {
   equal(namedPresets, Engine.PRESETS, "esm presets alias commonjs");
   equal(Engine.VERSION, "1.0.0", "version exact");
   equal(typeof Engine.solveWeightedCatenary, "function", "weighted solver export");
+  equal(typeof Engine.solveCircularArchLimit, "function", "circular limit solver export");
+  equal(typeof Engine.computeCircularArchLimitNumerically, "function", "circular numerical solver export");
+  equal(typeof Engine.computeCircularArchLimitConvergence, "function", "circular convergence solver export");
   equal(typeof Engine.generateSvgBlueprint, "function", "svg exporter export");
   equal(typeof Engine.voussoirsToCSV, "function", "csv exporter export");
   equal(typeof Engine.createMarkdownBrief, "function", "markdown exporter export");
@@ -259,7 +262,7 @@ test("semicircular collapse threshold and catenary superiority", () => {
   const semi = roman.profiles.semicircular;
   closeTo(semi.audit.minimumThicknessOverR, 0.10748, 1e-3, "computed semicircular t/R matches the published Milankovitch value");
   closeTo(semi.audit.minimumThicknessM, 0.10748 * 6, 6e-3, "semicircular minimum thickness meters against the published value");
-  closeTo(semi.audit.geometricSafetyFactor, 1.1170946079148996, 1e-6, "GSF from the computed minimum thickness");
+  closeTo(semi.audit.geometricSafetyFactor, 1.1165071684691694, 1e-9, "GSF from the computed minimum thickness");
   ok(semi.thrust.polar.ruptureAngleDeg > 50 && semi.thrust.polar.ruptureAngleDeg < 61, "rupture angle in classical haunch range");
   equal(semi.audit.overallStatus, "CRACKED_STABLE", "roman reference is cracked but stable");
 
@@ -289,14 +292,70 @@ test("semicircular collapse threshold and catenary superiority", () => {
   }
 });
 
-test("semicircular minimum thickness is computed by the polar fit, not calibrated to a constant", () => {
+test("circular arch at sixty degree half angle matches the independent limit solution", () => {
+  const input = Engine.normalizeInputs({
+    span: Math.sqrt(3),
+    rise: 0.5,
+    voussoirCount: 41,
+    thickness: 0.05,
+    depth: 0.8,
+    liveLoadKn: 0,
+    profile: "semicircular"
+  });
+  const roman = Engine.analyzeProfile("semicircular", input);
+  closeTo(roman.geometry.radiusM, 1, 1e-12, "unit radius control geometry");
+  closeTo(roman.thrust.polar.phiMaxDeg, 60, 1e-9, "sixty degree half angle control geometry");
+  closeTo(roman.audit.minimumThicknessOverR, 0.0228489, 2e-7, "Milankovitch t/R at sixty degree half angle");
+  closeTo(roman.thrust.polar.ruptureAngleDeg, 39.4606, 0.05, "Milankovitch rupture angle at sixty degree half angle");
+});
+
+test("semicircular numerical limit converges toward the independent equilibrium solution", () => {
+  const closed = Engine.solveCircularArchLimit(Math.PI / 2, "milankovitch");
+  const centerline = Engine.solveCircularArchLimit(Math.PI / 2, "centerline");
+  const rows = Engine.computeCircularArchLimitConvergence(Math.PI / 2, [60, 120, 240, 480], "milankovitch");
+  deepEqual(rows.map((row) => row.divisions), [60, 120, 240, 480], "requested convergence divisions exact");
+  closeTo(closed.eta, 0.107478, 2e-6, "closed equilibrium matches Milankovitch t/R");
+  closeTo(closed.ruptureAngleDeg, 54.484, 0.001, "closed equilibrium matches Milankovitch rupture angle");
+  closeTo(closed.h, 0.620881, 1e-5, "closed equilibrium matches Milankovitch thrust");
+  closeTo(centerline.eta, 0.107426, 2e-6, "same solver with centerline weight matches CCR t/R");
+  closeTo(centerline.ruptureAngleDeg, 54.4963, 0.001, "same solver with centerline weight matches CCR rupture angle");
+  closeTo(centerline.h, 0.621772, 1e-5, "same solver with centerline weight matches CCR thrust");
+  ok(closed.equilibriumResidual < 1e-12, "closed equilibrium equations mutually agree");
+  ok(centerline.equilibriumResidual < 1e-12, "centerline equilibrium equations mutually agree");
+  const rho0 = 1 + closed.eta / 2;
+  const radiusAt = (phi) => {
+    if (phi === 0) return rho0;
+    const oneMinusCos = 2 * Math.sin(phi / 2) * Math.sin(phi / 2);
+    return (closed.h * rho0 + closed.weightFactor * oneMinusCos) / (closed.h * Math.cos(phi) + phi * Math.sin(phi));
+  };
+  closeTo(radiusAt(closed.beta), 1 - closed.eta / 2, 2e-10, "thrust line touches the haunch intrados");
+  closeTo(radiusAt(closed.alpha), rho0, 2e-10, "thrust line touches the springing extrados");
+  let largestNormalized = 0;
+  for (let i = 0; i <= 720; i += 1) {
+    largestNormalized = Math.max(largestNormalized, Math.abs(radiusAt(closed.alpha * i / 720) - 1));
+  }
+  closeTo(largestNormalized, closed.eta / 2, 2e-10, "continuous thrust line stays within the solved ring");
+  const errors = rows.map((row) => Math.abs(row.eta - closed.eta));
+  console.log("SEMICIRCULAR_LIMIT_CONVERGENCE " + rows.map((row) => row.divisions + ":" + row.eta.toFixed(9)).join(" "));
+  for (let i = 1; i < errors.length; i += 1) {
+    ok(errors[i] < errors[i - 1], "division row error decreases at step " + i);
+  }
+  ok(errors[errors.length - 1] < 1e-6, "finest minimax division within 1e-6 of equilibrium");
+  closeTo(rows[rows.length - 1].eta, closed.eta, 6e-7, "finest numerical t/R agrees with equilibrium");
+  closeTo(rows[rows.length - 1].h, closed.h, 2e-6, "finest numerical thrust agrees with equilibrium");
+  for (const row of rows) {
+    equal(row.weightModel, "milankovitch", "row weight model exact");
+    ok(row.h > 0 && row.rho0OverR > 1, "row thrust parameters physical");
+  }
+});
+
+test("semicircular minimum thickness is computed by limit equilibrium, not calibrated to a constant", () => {
   // Published references for this check: Milankovitch's closed-form solution with the
   // true weight distribution gives t/R = 0.107478 with rupture near 54.48 deg, as
   // quoted by Forgacs, Sarhosis and Bagi, "Minimum thickness of semi-circular skewed
-  // masonry arches" (White Rose eprints 144597). This engine spreads the weight along
-  // the arch centreline, for which Cocchetti and Rizzi (2020) give t/R = 0.107426.
-  // The engine must compute its own value from the polar fit instead of scaling
-  // results to a hardcoded constant.
+  // masonry arches" (White Rose eprints 144597). The centerline-only CCR model gives
+  // t/R = 0.107426. The engine uses the annular-ring center of gravity, so it must
+  // compute the Milankovitch value itself instead of scaling to a hardcoded constant.
   const input = Engine.normalizeInputs({ span: 12, rise: 6, voussoirCount: 17, thickness: 0.72, depth: 0.8, liveLoadKn: 0 });
   const roman = Engine.analyzeProfile("semicircular", input);
   equal(roman.thrust.polar.calibration, undefined, "polar fit reports no calibration scaling");
@@ -505,7 +564,7 @@ test("offline PWA files, generated icons, and byte hygiene are exact", () => {
   for (const asset of ["./index.html", "./styles.css", "./src/app.js", "./src/catenaryarchvault_engine.js", "./assets/icon-192.png"]) {
     ok(worker.includes('"' + asset + '"'), "service worker caches " + asset);
   }
-  ok(worker.includes('"catenaryarchvault-v2"'), "service worker cache name raised to v2");
+  ok(worker.includes('"catenaryarchvault-v3"'), "service worker cache name raised to v3");
   ok(!worker.includes('"/'), "service worker uses no root absolute path");
   const html = fs.readFileSync(path.join(projectRoot, "index.html"), "utf8");
   ok(html.includes("./src/app.js"), "html includes app");

@@ -22,6 +22,9 @@
     module.exports.createProfile = api.createProfile;
     module.exports.generateVoussoirRing = api.generateVoussoirRing;
     module.exports.fitThrustLine = api.fitThrustLine;
+    module.exports.solveCircularArchLimit = api.solveCircularArchLimit;
+    module.exports.computeCircularArchLimitNumerically = api.computeCircularArchLimitNumerically;
+    module.exports.computeCircularArchLimitConvergence = api.computeCircularArchLimitConvergence;
     module.exports.analyzeProfile = api.analyzeProfile;
     module.exports.analyzeArch = api.analyzeArch;
     module.exports.compareArchProfiles = api.compareArchProfiles;
@@ -48,17 +51,18 @@
     gravity: 9.80665,
     // Published reference values for the full semicircular masonry arch under self
     // weight with no live load, printed in the brief as references only. Couplet
-    // (1730) gives t/R = 0.101 with rupture near 45 deg, Heyman gives t/R = 0.105965
-    // with rupture near 58.82 deg, and Milankovitch (1907) gives t/R = 0.107478 with
-    // rupture near 54.48 deg, as quoted by Forgacs, Sarhosis and Bagi, "Minimum
-    // thickness of semi-circular skewed masonry arches" (White Rose eprints 144597).
-    // This engine spreads the weight along the arch centreline, for which Cocchetti
-    // and Rizzi (2020) give t/R = 0.107426. The polar minimax fit computes the
-    // semicircular minimum thickness itself and never scales results to these
-    // constants.
+    // (1730) gives t/R = 0.101 with rupture near 45 deg. Heyman's centerline
+    // tangent-force approximation gives t/R = 0.105965 with rupture near 58.829 deg.
+    // Cocchetti, Colasante and Rizzi correct that tangency condition for the same
+    // centerline weight model and give t/R = 0.107426 with rupture near 54.496 deg.
+    // Milankovitch accounts for the annular ring's true center of gravity and gives
+    // t/R = 0.107478 with rupture near 54.484 deg, as tabulated by Cocchetti,
+    // Colasante and Rizzi and quoted by Forgacs, Sarhosis and Bagi (White Rose
+    // eprints 144597). The engine uses the Milankovitch weight model and solves the
+    // five-hinge equilibrium itself instead of scaling results to these constants.
     milankovitchSemicircularTOverR: 0.107478,
     milankovitchSemicircularRuptureDeg: 54.48,
-    // Not used by the engine. Its source was not checked.
+    // Kept for compatibility. It is Heyman's centerline thrust ratio and is not used.
     semicircularHorizontalThrustRatio: 0.621113,
     newtonTolerance: 1e-12,
     middleThirdFraction: 1 / 6,
@@ -1133,92 +1137,294 @@
     return moment;
   }
 
+  function oneMinusCos(x) {
+    const s = Math.sin(x / 2);
+    return 2 * s * s;
+  }
+
+  function xCot(x) {
+    const ax = Math.abs(x);
+    if (ax < 1e-5) {
+      const x2 = x * x;
+      return 1 - x2 / 3 - x2 * x2 / 45 - 2 * x2 * x2 * x2 / 945;
+    }
+    return x / Math.tan(x);
+  }
+
+  function normalizeCircularWeightModel(weightModel) {
+    const model = String(weightModel || "milankovitch").toLowerCase();
+    if (model === "milankovitch" || model === "annular" || model === "true-weight") return "milankovitch";
+    if (model === "centerline" || model === "ccr") return "centerline";
+    throw new Error("unknown circular arch weight model: " + weightModel);
+  }
+
+  function circularLimitState(alpha, beta, eta, weightModel) {
+    const milankovitch = weightModel === "milankovitch";
+    const weightFactor = milankovitch ? 1 + eta * eta / 12 : 1;
+    const tangentFactor = milankovitch ? 1 + eta / 6 : 1;
+    const h1 = ((2 - eta) * beta * Math.sin(beta) - 2 * oneMinusCos(beta) * weightFactor) /
+      (2 + eta - (2 - eta) * Math.cos(beta));
+    const h2 = 2 * xCot(alpha / 2) - 2 * weightFactor / (2 + eta);
+    const he = xCot(beta) - eta * tangentFactor / (2 - eta);
+    return { h1, h2, he, weightFactor };
+  }
+
+  const circularLimitCache = new Map();
+
+  function solveCircularArchLimit(alphaInput, weightModelInput) {
+    const alpha = finiteOr(alphaInput, NaN);
+    const weightModel = normalizeCircularWeightModel(weightModelInput);
+    if (!Number.isFinite(alpha) || alpha <= 0 || alpha > Math.PI / 2 + 1e-12) {
+      throw new Error("circular arch half angle must be in the validated range (0, pi/2]");
+    }
+    const key = alpha.toPrecision(16) + "|" + weightModel;
+    if (circularLimitCache.has(key)) return circularLimitCache.get(key);
+
+    function solveEta(beta) {
+      function gap(eta) {
+        const state = circularLimitState(alpha, beta, eta, weightModel);
+        return state.h2 - state.he;
+      }
+      if (gap(0) >= 0) return NaN;
+      let low = 0;
+      let high = 1 / 32;
+      let guard = 0;
+      while (gap(high) < 0 && high < 1.5 && guard < 12) {
+        high *= 2;
+        guard += 1;
+      }
+      if (gap(high) < 0) return NaN;
+      for (let i = 0; i < 72; i += 1) {
+        const mid = (low + high) / 2;
+        if (gap(mid) >= 0) high = mid;
+        else low = mid;
+      }
+      return (low + high) / 2;
+    }
+
+    function residualAt(beta) {
+      const eta = solveEta(beta);
+      if (!Number.isFinite(eta)) return null;
+      const state = circularLimitState(alpha, beta, eta, weightModel);
+      return {
+        value: state.h1 - state.h2,
+        eta,
+        state
+      };
+    }
+
+    let lowerBeta = NaN;
+    let upperBeta = NaN;
+    let scanSteps = 0;
+    for (let i = 1; i <= 512; i += 1) {
+      const beta = alpha * i / 512;
+      scanSteps = i;
+      const residual = residualAt(beta);
+      if (residual && residual.value < 0) {
+        lowerBeta = beta;
+      } else if (Number.isFinite(lowerBeta) && (!residual || residual.value >= 0)) {
+        upperBeta = beta;
+        break;
+      }
+    }
+    if (!Number.isFinite(lowerBeta) || !Number.isFinite(upperBeta)) {
+      throw new Error("circular arch limit equilibrium did not bracket");
+    }
+    for (let i = 0; i < 90; i += 1) {
+      const mid = (lowerBeta + upperBeta) / 2;
+      const residual = residualAt(mid);
+      if (residual && residual.value < 0) lowerBeta = mid;
+      else upperBeta = mid;
+    }
+    const beta = (lowerBeta + upperBeta) / 2;
+    const eta = solveEta(beta);
+    const state = circularLimitState(alpha, beta, eta, weightModel);
+    const result = {
+      alpha,
+      beta,
+      eta,
+      tOverR: eta,
+      h: state.h2,
+      weightFactor: state.weightFactor,
+      weightModel,
+      ruptureAngleDeg: beta * 180 / Math.PI,
+      equilibriumResidual: Math.max(
+        Math.abs(state.h1 - state.h2),
+        Math.abs(state.h1 - state.he),
+        Math.abs(state.h2 - state.he)
+      ),
+      iterations: scanSteps + 90,
+      method: "five-hinge-limit-equilibrium"
+    };
+    circularLimitCache.set(key, result);
+    return result;
+  }
+
+  function computeCircularArchLimitNumerically(alphaInput, divisionsInput, weightModelInput) {
+    const alpha = finiteOr(alphaInput, NaN);
+    const divisions = Math.floor(finiteOr(divisionsInput, NaN));
+    const weightModel = normalizeCircularWeightModel(weightModelInput);
+    if (!Number.isFinite(alpha) || alpha <= 0 || alpha > Math.PI / 2 + 1e-12) {
+      throw new Error("circular arch half angle must be in the validated range (0, pi/2]");
+    }
+    if (!Number.isInteger(divisions) || divisions < 8 || divisions > 4096) {
+      throw new Error("circular arch divisions must be an integer from 8 to 4096");
+    }
+    const cosPhi = new Array(divisions + 1);
+    const phiSinPhi = new Array(divisions + 1);
+    const weightMoment = new Array(divisions + 1);
+    const phis = new Array(divisions + 1);
+    for (let i = 0; i <= divisions; i += 1) {
+      const phi = alpha * i / divisions;
+      phis[i] = phi;
+      cosPhi[i] = Math.cos(phi);
+      phiSinPhi[i] = phi * Math.sin(phi);
+      weightMoment[i] = oneMinusCos(phi);
+    }
+
+    function evaluateHorizontal(h, weightFactor) {
+      const B = new Array(divisions + 1);
+      const D = new Array(divisions + 1);
+      for (let i = 0; i <= divisions; i += 1) {
+        D[i] = h * cosPhi[i] + phiSinPhi[i];
+        B[i] = D[i] - weightFactor * weightMoment[i];
+      }
+      function feasible(eccentricity) {
+        let lower = -Infinity;
+        let upper = Infinity;
+        for (let i = 0; i <= divisions; i += 1) {
+          lower = Math.max(lower, B[i] - eccentricity * D[i]);
+          upper = Math.min(upper, B[i] + eccentricity * D[i]);
+          if (lower > upper) return false;
+        }
+        return true;
+      }
+      let low = 0;
+      let high = 0.25;
+      let guard = 0;
+      while (!feasible(high) && high < 2 && guard < 8) {
+        high *= 2;
+        guard += 1;
+      }
+      for (let i = 0; i < 56; i += 1) {
+        const mid = (low + high) / 2;
+        if (feasible(mid)) high = mid;
+        else low = mid;
+      }
+      const eccentricity = high;
+      let uLower = -Infinity;
+      let uUpper = Infinity;
+      for (let i = 0; i <= divisions; i += 1) {
+        uLower = Math.max(uLower, B[i] - eccentricity * D[i]);
+        uUpper = Math.min(uUpper, B[i] + eccentricity * D[i]);
+      }
+      return { h, eccentricity, u: (uLower + uUpper) / 2 };
+    }
+
+    function solveForWeightFactor(weightFactor) {
+      let low = 0.05;
+      let high = 1.5;
+      for (let i = 0; i < 64; i += 1) {
+        const first = low + (high - low) / 3;
+        const second = high - (high - low) / 3;
+        if (evaluateHorizontal(first, weightFactor).eccentricity < evaluateHorizontal(second, weightFactor).eccentricity) {
+          high = second;
+        } else {
+          low = first;
+        }
+      }
+      const h = (low + high) / 2;
+      const solved = evaluateHorizontal(h, weightFactor);
+      return {
+        h,
+        u: solved.u,
+        eccentricity: solved.eccentricity,
+        rho0OverR: solved.u / h
+      };
+    }
+
+    let weightFactor = 1;
+    let solved = null;
+    let fixedPointIterations = 0;
+    if (weightModel === "milankovitch") {
+      for (let iteration = 0; iteration < 24; iteration += 1) {
+        solved = solveForWeightFactor(weightFactor);
+        const eta = 2 * solved.eccentricity;
+        const nextWeightFactor = 1 + eta * eta / 12;
+        fixedPointIterations = iteration + 1;
+        if (Math.abs(nextWeightFactor - weightFactor) < 1e-13) {
+          weightFactor = nextWeightFactor;
+          break;
+        }
+        weightFactor = nextWeightFactor;
+      }
+      solved = solveForWeightFactor(weightFactor);
+    } else {
+      solved = solveForWeightFactor(1);
+    }
+
+    let ruptureIndex = 0;
+    let inwardMaximum = -Infinity;
+    let outwardMaximum = -Infinity;
+    for (let i = 0; i <= divisions; i += 1) {
+      const denominator = solved.h * cosPhi[i] + phiSinPhi[i];
+      const rho = (solved.u + weightFactor * weightMoment[i]) / denominator;
+      const eccentricity = rho - 1;
+      outwardMaximum = Math.max(outwardMaximum, eccentricity);
+      if (eccentricity < 0 && Math.abs(eccentricity) > inwardMaximum) {
+        inwardMaximum = Math.abs(eccentricity);
+        ruptureIndex = i;
+      }
+    }
+    const eta = 2 * solved.eccentricity;
+    return {
+      alpha,
+      divisions,
+      eta,
+      tOverR: eta,
+      h: solved.h,
+      rho0OverR: solved.rho0OverR,
+      maxNormalizedEccentricity: solved.eccentricity,
+      weightFactor,
+      weightModel,
+      ruptureAngleDeg: phis[ruptureIndex] * 180 / Math.PI,
+      outwardNormalizedEccentricity: outwardMaximum,
+      fixedPointIterations,
+      method: "discrete-minimax-statics"
+    };
+  }
+
+  function computeCircularArchLimitConvergence(alpha, divisionsList, weightModel) {
+    const list = Array.isArray(divisionsList) ? divisionsList : [60, 120, 240, 480, 960];
+    return list.map((divisions) => computeCircularArchLimitNumerically(alpha, divisions, weightModel));
+  }
+
   function circularPolarFit(profile, input, joints) {
     const radius = profile.radius;
     const phiMax = profile.phiMax;
     if (!radius || !phiMax || phiMax <= 0) return null;
-    const sampleCount = 121;
-    const phis = [];
-    for (let i = 0; i < sampleCount; i += 1) phis.push(phiMax * i / (sampleCount - 1));
-    function rhoNormalized(phi, h, rho0) {
+    const limit = solveCircularArchLimit(phiMax, "milankovitch");
+    const rho0 = 1 + limit.eta / 2;
+    const centerY = profile.rise - radius;
+    function rhoNormalized(phi) {
       if (phi < 1e-13) return rho0;
-      const denominator = h * Math.cos(phi) + phi * Math.sin(phi);
-      if (Math.abs(denominator) < 1e-12) return NaN;
-      return (h * rho0 + 1 - Math.cos(phi)) / denominator;
+      const denominator = limit.h * Math.cos(phi) + phi * Math.sin(phi);
+      if (Math.abs(denominator) < 1e-14) return NaN;
+      return (limit.h * rho0 + limit.weightFactor * oneMinusCos(phi)) / denominator;
     }
-    function objective(h, rho0) {
-      let maximum = 0;
-      for (const phi of phis) {
-        const value = rhoNormalized(phi, h, rho0);
-        if (!Number.isFinite(value)) return Infinity;
-        maximum = Math.max(maximum, Math.abs(value - 1));
-      }
-      return maximum;
-    }
-    function polish(startH, startRho) {
-      let h = startH;
-      let rho0 = startRho;
-      let best = objective(h, rho0);
-      let stepH = 0.18;
-      let stepR = 0.12;
-      let iterations = 0;
-      const moves = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-      while (stepH > 1e-11 && iterations < 240) {
-        iterations += 1;
-        let improved = false;
-        for (const move of moves) {
-          const trialH = h + move[0] * stepH;
-          const trialR = rho0 + move[1] * stepR;
-          if (trialH <= 0 || trialR <= 0) continue;
-          const value = objective(trialH, trialR);
-          if (value < best - 1e-15) {
-            h = trialH;
-            rho0 = trialR;
-            best = value;
-            improved = true;
-            break;
-          }
-        }
-        if (!improved) {
-          stepH /= 2;
-          stepR /= 2;
-        }
-      }
-      return { h, rho0, maxAbsNormalized: best, iterations };
-    }
-    const cosEnd = Math.cos(phiMax);
-    const sinEnd = Math.sin(phiMax);
-    const hGuess = Math.max(0.05, (phiMax * sinEnd - 1 + cosEnd) / Math.max(1e-12, 1 - cosEnd));
-    const candidates = [
-      polish(hGuess, 1.02),
-      polish(Math.max(0.05, hGuess * 1.1), 1.05),
-      polish(Math.max(0.05, hGuess * 0.8), 0.98)
-    ].sort((a, b) => a.maxAbsNormalized - b.maxAbsNormalized);
-    const optimum = candidates[0];
-    const rhoValues = phis.map((phi) => rhoNormalized(phi, optimum.h, optimum.rho0));
-    const phiAtJoint = joints.map((joint) => Math.atan2(Math.abs(joint.x), Math.max(-radius, radius - profile.rise)));
-    const eccentricities = joints.map((joint) => {
-      const phi = clamp(Math.asin(clamp(Math.abs(joint.x) / radius, 0, 1)), 0, phiMax);
-      let low = 0;
-      let high = phis.length - 1;
-      while (high - low > 1) {
-        const mid = (low + high) >> 1;
-        if (phis[mid] <= phi) low = mid;
-        else high = mid;
-      }
-      const fraction = (phi - phis[low]) / Math.max(1e-30, phis[high] - phis[low]);
-      const rho = rhoValues[low] + fraction * (rhoValues[high] - rhoValues[low]);
-      return (rho - 1) * radius;
-    });
-    // No calibration: the eccentricities come straight from the polar minimax fit, so
-    // the computed minimum thickness can be checked against the published values named
-    // in CONSTANTS instead of being scaled to them.
-    const maximum = eccentricities.reduce((value, e) => Math.max(value, Math.abs(e)), 0);
+    const jointPhis = joints.map((joint) => clamp(
+      Math.atan2(Math.abs(joint.x), Math.max(1e-15, joint.y - centerY)),
+      0,
+      phiMax
+    ));
+    const eccentricities = jointPhis.map((phi) => (rhoNormalized(phi) - 1) * radius);
+    const maximum = limit.eta * radius / 2;
     let ruptureIndex = 0;
-    let inwardMaximum = -Infinity;
-    for (let i = 0; i < eccentricities.length; i += 1) {
-      if (eccentricities[i] < 0 && Math.abs(eccentricities[i]) > inwardMaximum) {
-        inwardMaximum = Math.abs(eccentricities[i]);
+    let ruptureDistance = Infinity;
+    for (let i = 0; i < jointPhis.length; i += 1) {
+      const distance = Math.abs(jointPhis[i] - limit.beta);
+      if (distance < ruptureDistance) {
+        ruptureDistance = distance;
         ruptureIndex = i;
       }
     }
@@ -1226,18 +1432,26 @@
     return {
       alpha: 0,
       beta: 0,
-      k: 1 / Math.max(1e-12, optimum.h * q * radius),
+      k: 1 / Math.max(1e-12, limit.h * q * radius),
       eccentricities,
       maxAbsEccentricity: maximum,
       symmetric: true,
       activeIndices: [0, ruptureIndex, eccentricities.length - 1],
-      method: "polar-limit-equilibrium",
+      method: "polar-five-hinge-limit-equilibrium",
       polar: {
-        h: optimum.h,
-        rho0OverR: optimum.rho0,
+        h: limit.h,
+        rho0OverR: rho0,
         phiMaxDeg: phiMax * 180 / Math.PI,
-        ruptureAngleDeg: Math.asin(clamp(Math.abs(joints[ruptureIndex].x) / radius, 0, 1)) * 180 / Math.PI,
-        iterations: optimum.iterations
+        ruptureAngleDeg: limit.ruptureAngleDeg,
+        iterations: limit.iterations,
+        weightModel: "milankovitch-annular-centroid",
+        weightFactor: limit.weightFactor,
+        crownHingeOverR: rho0,
+        haunchHingeOverR: 1 - limit.eta / 2,
+        springingHingeOverR: rho0,
+        closedFormTOverR: limit.eta,
+        closedFormH: limit.h,
+        equilibriumResidual: limit.equilibriumResidual
       }
     };
   }
@@ -1886,6 +2100,9 @@
     createProfile,
     generateVoussoirRing,
     fitThrustLine,
+    solveCircularArchLimit,
+    computeCircularArchLimitNumerically,
+    computeCircularArchLimitConvergence,
     analyzeProfile,
     analyzeArch,
     compareArchProfiles,
